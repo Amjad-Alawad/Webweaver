@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """WebWeaver: endpoint ve parametre kesif araci (yalnizca izinli hedeflerde kullanin)."""
-import argparse, html, json, os, re, sys, time
+import argparse, html, json, os, re, shutil, sys, time
 from collections import defaultdict
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, parse_qsl
@@ -9,22 +9,60 @@ import requests
 
 P, G, Y, D, X = "\033[1;95m", "\033[1;92m", "\033[1;93m", "\033[90m", "\033[0m"
 C, R, W = "\033[1;96m", "\033[1;91m", "\033[1;97m"
-SPIDER = r"""
-                        |
-                        |
-              __        |        __
-             /  \       |       /  \
-        __  /    \    .-"-.    /    \  __
-          \/  __  \__/     \__/  __  \/
-             /  \___ \ o o / ___/  \
-            /    ___>|  ^  |<___    \
-         __/    /  __/`---'\__  \    \__
-               /  /  /  :  \  \  \
-            __/  /  |  -+-  |  \  \__
-                /    \  :  /    \
-             __/      '---'      \__
+ART = r"""
+                      {w}⢳⣀{s}⣤{w}⣀⣀⣀⣀⣀⣀ ⣀⡤⠚⠁   {s}⢸⡇   {w}⠈⠓⢤⣀ ⣀⣀⣀⣀⣀⣀{s}⣤{w}⣀⡞
+                     {w}⢠⠏{s}⢸⡟    {w}⠈⠉⠉⠁      {s}⢸⡇      {w}⠈⠉⠉⠁    {s}⢻⣇{w}⠹⡄
+                    {w}⢠⠏{s}⢀⣿⠃{w}⣄             {s}⢸⡇             {w}⢠{s}⠈⣿⡀{w}⠹⡄
+{w}⡀                  ⢠⠏ {s}⣾⣿⡄{w}⠘⣆           ⢀{s}⢸⡇{w}⡀           ⣰⠃{s}⢠⣿⣿ {w}⠹⡄                  ⢀
+{w}⠉⠓⢤⣀              ⢠⠏  {s}⠘⣿⣿⡄{w}⠈⢦       ⢀⡤⠚⠁{s}⢸⡇{w}⠈⠓⢤⡀       ⡴⠃{s}⢠⣿⣿⠃  {w}⠹⡄              ⣀⡤⠖⠉
+   {w}⠈⠑⠦⣄⡀      ⢀⣠⠴⠚⠉    {s}⠘⣿⣿⡄{w}⡼⢯⠉⠉⠙⠛⠓⠚⠁{s}⢀⣀⣤⣼⣧⣤⣀⡀{w}⠈⠓⠚⠛⠋⠉⠉⡽⢧{s}⢠⣿⣿⠃    {w}⠉⠓⠦⣄⡀      ⢀⣠⠴⠊⠁
+       {w}⠉⠲⢤⣀⡠⠔⠊⠁         {s}⠘⣿⣿⡄ {w}⢳⡀   {s}⣠⣶⣿⣿⣿⣿⣿⣿⣿⣿⣷⣄   {w}⢀⡞ {s}⢠⣿⣿⠃         {w}⠈⠑⠢⢄⣀⡤⠖⠉
+          {w}⢿⠑⠦⣄           {s}⠘⣿⣿⡄ {w}⠳⡄{s}⢀⣼⣿⣿⣿⣿⠟⠉⠉⠻⣿⣿⣿⣿⣧⡀{w}⢀⠞ {s}⢠⣿⣿⠃           {w}⣠⠴⠚⡿
+       {s}⣤⡀ {w}⢸   ⠙⠲⢤⡀   ⣀⡤⠖⠋⠁{s}⠸⣿⣿⣧⡀{w}⠹{s}⣾⣿⣿⣿⣿⣿⣦⡀⢀⣴⣿⣿⣿⣿⣿⣷{w}⠏{s}⢀⣴⣿⣿⡇{w}⠈⠙⠲⢤⣀   ⢀⡤⠖⠋   ⡇ {s}⢀⣤
+       {s}⠈⠻⣦⡀      {w}⠈⠓⡶⣏⠁     {s}⠙⣿⣿⣷⣴⣿⣿⣿⣿⣿⣿⠟⠁⠈⠻⣿⣿⣿⣿⣿⣿⣧⣾⣿⣿⠋     {w}⠈⣙⢶⠚⠁      {s}⢀⣴⠟⠁
+         {s}⠈⠻⣦⡀      {w}⡇ ⠙⠲⢄⡀   {s}⠈⢻⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀{w}⡇{s}⣠⣾⣿⣿⣿⣿⣿⣿⣿⡟⠁   {w}⢀⡠⠖⠋⠁⢸      {s}⢀⣴⠟⠁
+          {w}⢸{s}⠈⣿⣿⣿⣿⣶⣶⣶⣶⣦⣴⣦⣄⡀{w}⠓⢦⣤⠖⠋{s}⠙⣿⣿⣿⣿⣿⣿⣿⡿⠛⠚⢿⣿⣿⣿⣿⣿⣿⣿⠏{w}⠉⠒⣤⡴⠚{s}⢀⣠⣴⣦⣤⣴⣶⣶⣶⣶⣿⣿⣿⠁{w}⡇
+         {w}⣠⠋   {s}⠈⠉⠉⠉⠉⠛⠛⠿⢿⣿⣿⣷⣦⣄{w}⠙⠲⢄{s}⠈⢿⣿⣿⣿⣿⣿⣄{w}⢸⡇{s}⣠⣿⣿⣿⣿⣿⡿⠁{w}⣠⠔⠋{s}⣀⣤⣾⣿⣿⣿⠿⠛⠛⠋⠉⠉⠉⠉   {w}⠙⣆
+        {w}⡴⠁        ⡴⠁   {s}⠈⠛⠿⣿⣿⣿⣶⣤⣀⠈⢻⣿⣿⣿⣿⣿⣿⣾⣿⣿⣿⣿⣿⡿⠁⣀⣤⣶⣿⣿⣿⠿⠛⠉   {w}⠈⢧        ⠈⢦
+      {w}⢀⠞        ⢀⠞       ⢀⠞{s}⠉⠛⠿⣿⣿⣿⣶⣽⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣫⣴⣾⣿⣿⡿⠟⠋{w}⠳⡀       ⠳⡀        ⠳⡀
+{w}⠶⠶⠶⠶⠶⠶⣿⠶⠶⠶⠶⠶⠶⠶⠶⠶⣿⠶⠶⠶⠶⠶⠶⠶⠶⣿⠶⠶⠶⠶{s}⠈⠙⠻⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠟⠋⠁{w}⠶⠶⠶⠶⣿⠶⠶⠶⠶⠶⠶⠶⠶⣿⠶⠶⠶⠶⠶⠶⠶⠶⠶⣿⠶⠶⠶⠶⠶⠶
+      {w}⠈⢦        ⠈⢦    {s}⢀⣀⣀⣀⣀⣤⣤⣤⣤⣤⣤⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⣤⣤⣤⣤⣤⣄⣀⣀⣀⣀⡀    {w}⡴⠃        ⡴⠃
+        {w}⠳⡀        ⢳⡀{s}⢀⣴⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠿⠿⣿⣤⡿⠛⢿⡿⠛⢿⣤⣿⡿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⡀{w}⢀⡞⠁       ⢀⡞⠁
+         {w}⠙⣄       {s}⣠⣾⣿⡿⠋⠉⠉⠁{w}⢰⡇⣠⠴⠊⠁ {s}⣠⣾⣿⣿⣷⣤⣾⣷⣤⣾⣿⣿⣷⣄ {w}⠈⠑⠦⣄⣸⡆{s}⠉⠉⠉⠙⠿⣿⣷⣄       {w}⣠⠏
+          {w}⢸⡆   {s}⣀⣴⣿⡿⠟⠁   {w}⢀⡤⠞⠛⠤⣀ {s}⢀⣴⣿⣿⣿⣿⣿⣿⣿⢿⣿⣿⣿⣿⣿⣿⣧⡀ {w}⣀⠤⠛⠳⢤⡀   {s}⠈⠻⢿⣿⣦⣀   {w}⢰⡇
+          {w}⢸⠃ {s}⣠⣾⣿⠿⠋ {w}⡇ ⣠⠴⠚⠁     {s}⣰⣿⣿⡿⢫⣿⡿⢹⣿⡇⠸⣿⣏⢿⣿⣞⢿⣿⣿⣦     {w}⠈⠓⠦⣄ ⢸ {s}⠙⠻⣿⣷⣤ {w}⠘⡇
+          {s}⣀⣴⡾⠛⠛⠁ {w}⢀⡠⠷⣏⡀      {s}⢠⣾⣿⣿⠟{w}⣏{s}⢿⣿⡁⢿⣿{w}⢸⡇{s}⣿⡿⢈⣿⡿{w}⣹{s}⠹⣿⣿⣷⣄      {w}⢀⣹⠾⢤⡀ {s}⠈⠛⠛⠷⣦⣀
+        {s}⠰⠿⠋⠁  {w}⣀⠴⠚⠉   ⠉⠓⠦⣄⡀ {s}⢰⣿⣿⡟⠁{w}⠋  {s}⢻⣷⡀⠙⠷⠾⠋⢀⣾⡿  {w}⠙{s}⠈⠻⣿⣿⡇ {w}⢀⣠⠴⠚⠉   ⠈⠓⠦⣄  {s}⠈⠙⠻⠆
+          {w}⣾⡠⠖⠋⠁          ⢳⡀{s}⣼⣿⠏{w}⡰⠃   {s}⠈⠛⠁ {w}⢸⡇ {s}⠈⠛⠁   {w}⠘⢦{s}⠹⣿⣷{w}⢀⡞           ⠙⠲⢄⣷
+       {w}⣀⠴⠚⠉⠑⠢⢄⡀           {s}⢰⣿⡟{w}⡼⠁        ⢸⡇        ⠈⢧{s}⢻⣿⣇           {w}⢀⡠⠔⠊⠉⠓⠦⣀
+   {w}⢀⣠⠔⠋⠁      ⠈⠙⠲⢤⣀      {s}⢀⣿⣿⠁{w}⣁⣀⣠⣤⡤⢤⡀   ⢸⡇   ⢀⡤⢤⣤⣄⣀⣀⣳{s}⢿⣿⡄      {w}⣀⡤⠖⠋⠁      ⠈⠙⠲⢄⡀
+{w}⣀⡤⠚⠉              ⠈⢧     {s}⣼⣿⠇       {w}⠈⠓⢤⡀⢸⡇⢀⡤⠚⠁       {s}⠘⣿⣷     {w}⣰⠃              ⠉⠓⠤⣀
+{w}⠁                  ⠈⢧   {s}⣸⣿⡟           {w}⠈⢻⡟⠁           {s}⢹⣿⣇   {w}⣰⠃                  ⠈
+                    {w}⠈⢧ {s}⢀⣿⠿⠁            {w}⢸⡇             {s}⠿⣿⡀ {w}⣰⠃
+                     {w}⠈{s}⣠⡿⠃    {w}⢀⣀⣀⡀      ⢸⡇      ⢀⣀⣀⡀    {s}⠈⢿⣄{w}⠃
+                     {s}⣴⡟⠁{w}⠉⠉⠉⠉⠉⠉⠉ ⠉⠓⢤⡀   ⢸⡇   ⢀⡤⠚⠁ ⠉⠉⠉⠉⠉⠉⠉⠉{s}⠻⣦
+                   {s}⢀⣾⠏{w}⠁            ⠈⠓⢤⡀⢸⡇⢀⡤⠚⠁            ⠈{s}⠙⣷⡀
+                   {s}⠈⠁                 {w}⠈⢻⡟⠁                 {s}⠈⠁
+                  {w}⢠⠞                   ⢸⡇                   ⠱⡄
 """
-BANNER = D + SPIDER + P + "             W E B W E A V E R\n" + C + "         endpoint & parametre kesfi\n" + X
+LETTERS = [
+    "#...#.#####.####..#...#.#####..###..#...#.#####.####.",
+    "#...#.#.....#...#.#...#.#.....#...#.#...#.#.....#...#",
+    "#...#.#.....#...#.#...#.#.....#...#.#...#.#.....#...#",
+    "#.#.#.####..####..#.#.#.####..#####.#...#.####..####.",
+    "#.#.#.#.....#...#.#.#.#.#.....#...#.#...#.#.....#.#..",
+    "##.##.#.....#...#.##.##.#.....#...#..#.#..#.....#..#.",
+    "#...#.#####.####..#...#.#####.#...#...#...#####.#...#",
+]
+
+def banner():
+    width = shutil.get_terminal_size().columns
+    red, gray = "\033[1;91m", "\033[90m"
+    n = 2 if width >= 106 else 1
+    name = "\n".join("".join(("█" if c == "#" else " ") * n for c in row) for row in LETTERS)
+    spider = ART.replace("{s}", red).replace("{w}", gray) if width >= 80 else ""
+    return (f"{spider}\n{red}{name}{X}\n\n{P}endpoint & parametre keşfi | bug bounty recon{X}\n"
+            f"{W}by Amjad Alawad{X} {D}· github.com/Amjad-Alawad/Webweaver{X}\n")
 
 PATH_RE = re.compile(r"""["'`]((?:https?://[^"'`\s<>]+)|(?:/(?!/)[A-Za-z0-9_\-./]+(?:\?[^"'`\s<>]*)?))["'`]""")
 KEY_PATH = re.compile(r"api|admin|auth|login|token|upload|debug|graphql|internal|config|backup|user|account|redirect|export", re.I)
@@ -149,7 +187,7 @@ def level(r):
 def write_report(rows, target, name):
     stamp = time.strftime("%d.%m.%Y %H:%M")
     note = "Seviyeler yalnızca yol ve parametre isimlerine göre verilir; açık olduğunu kanıtlamaz."
-    txt = [f"WebWeaver Raporu\nHedef : {target}\nTarih : {stamp}\n{note}"]
+    txt = [f"WebWeaver Raporu (by Amjad Alawad)\nHedef : {target}\nTarih : {stamp}\n{note}"]
     body = [f"<h1>&#128375; WebWeaver Raporu</h1><p>{html.escape(target)} · {stamp}</p><p>{note}</p>"]
     for lv, color in LEVELS:
         group = [r for r in rows if r["level"] == lv]
@@ -183,7 +221,9 @@ def main():
     if any(":" not in h for h in a.header):
         ap.error("baslik 'Ad: deger' biciminde olmali")
     headers = {k.strip(): v.strip() for k, v in (h.split(":", 1) for h in a.header)}
-    print(BANNER)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    print(banner())
     found = crawl(url, a.depth, a.max, a.rate, a.threads, headers, a.wayback)
     rows = []
     for path, e in found.items():

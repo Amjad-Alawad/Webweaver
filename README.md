@@ -4,6 +4,8 @@
 
 WebWeaver bir web uygulamasını tarar, endpoint ve parametreleri toplar, önce incelenmesi gerekenleri öne çıkarır ve sonucu raporlar. Açık sömürmez, saldırı denemesi yapmaz.
 
+**Geliştirici:** [Amjad Alawad](https://github.com/Amjad-Alawad)
+
 ## Özellikler
 - HTML linkleri, formlar, JavaScript ve JSON içindeki yolların çıkarılması
 - `robots.txt` ve `sitemap.xml` taraması
